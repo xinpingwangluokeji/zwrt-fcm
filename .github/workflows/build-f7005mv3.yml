@@ -39,7 +39,14 @@ jobs:
           find out -maxdepth 1 -type f ! -name SHA256SUMS.txt -exec sha256sum {} + > out/SHA256SUMS.txt
           cat out/SHA256SUMS.txt
           ls out | grep initramfs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: f7005mv3-firmware
+          path: out/
+          retention-days: 30
       - name: publish
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG=f7005mv3-$(git rev-parse --short HEAD)
           gh release delete $TAG --cleanup-tag --yes 2>/dev/null || true
