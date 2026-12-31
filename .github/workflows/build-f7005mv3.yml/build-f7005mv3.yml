@@ -1,0 +1,47 @@
+name: Build F7005MV3
+on:
+  workflow_dispatch: {}
+  push:
+    branches: [main]
+    paths: [".github/workflows/build-f7005mv3.yml"]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+      - name: deps
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential clang llvm lld flex bison gawk gettext git cmake cpio device-tree-compiler file pkgconf rsync swig unzip wget zlib1g-dev libncurses-dev libssl-dev libelf-dev gcc-multilib g++-multilib autoconf automake libtool python3 python3-pip python3-setuptools python3-ply python3-docutils python3-pyelftools squashfs-tools
+          for p in antlr3 asciidoc ecj fastjar help2man intltool gperf haveged lib32gcc-s1 libc6-dev-i386 libgnutls28-dev libglib2.0-dev libgmp3-dev libltdl-dev libmpc-dev libmpfr-dev libreadline-dev libyaml-dev mkisofs nano ninja-build p7zip-full lrzsz qemu-utils re2c scons subversion upx-ucl xmlto texinfo; do sudo apt-get install -y --no-install-recommends $p >/dev/null 2>&1 || echo SKIP $p; done
+      - name: feeds
+        run: ./scripts/feeds update -a && ./scripts/feeds install -a
+      - name: config
+        run: |
+          echo CONFIG_TARGET_zte=y > .config
+          echo CONFIG_TARGET_zte_zx279133=y >> .config
+          echo CONFIG_TARGET_zte_zx279133_DEVICE_zte_f7005mv3=y >> .config
+          make defconfig
+          grep -q "^CONFIG_TARGET_zte_zx279133_DEVICE_zte_f7005mv3=y" .config
+      - name: download
+        run: make download -j$(nproc) -k || make download -j1 -k || true
+      - name: build
+        run: make -j$(nproc) || make -j1 V=s
+      - name: collect
+        run: |
+          mkdir -p out
+          find bin/targets -type f -name "*f7005mv3*" -exec cp {} out/ \;
+          ls -l out
+          find out -maxdepth 1 -type f ! -name SHA256SUMS.txt -exec sha256sum {} + > out/SHA256SUMS.txt
+          cat out/SHA256SUMS.txt
+          ls out | grep initramfs
+      - name: publish
+        run: |
+          TAG=f7005mv3-$(git rev-parse --short HEAD)
+          gh release delete $TAG --cleanup-tag --yes 2>/dev/null || true
+          gh release create $TAG --title $TAG --notes "auto build for ZXHN F7005MV3" out/*
+          gh release view $TAG --json assets --jq ".assets[].url"
